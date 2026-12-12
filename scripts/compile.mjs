@@ -49,7 +49,10 @@ export function compile(name) {
   return { abi, bytecode: "0x" + evm.bytecode.object };
 }
 if (resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const name = process.argv.includes("--test") ? "TestTable" : "OkeyTable";
+  const named = process.argv.slice(2).find((a) => !a.startsWith("--"));
+  const name = process.argv.includes("--test")
+    ? "TestTable"
+    : (named ?? "OkeyTable");
   const artifact = compile(name);
   fs.mkdirSync("artifacts", { recursive: true });
   fs.writeFileSync("artifacts/" + name + ".json", JSON.stringify(artifact));
