@@ -6,8 +6,10 @@
 
 ## Başlangıç durumu
 
-- Yerelde 20 test ve 100 tam maç geçti. Şeffaf TestTable ile JavaScript motoru 43 hamlelik bir maçta aynı sonucu verdi. Gerçek OkeyTable derlemesi, tarayıcıda yetkili çözme ve Sepolia maçı henüz doğrulanmadı.
-- İlk ihtiyaç npm kayıt servisine, Sepolia RPC’ye ve Zama relayer’a erişebilen, Chrome ve HTTP sunucusu çalıştırabilen bir ortam. Mevcut ortamda paket indirme, Chrome başlatma ve port açma engellendi.
+- Yerelde 23 test ve 100 tam maç geçti. Şeffaf TestTable ile JavaScript motoru 43 hamlelik bir maçta aynı sonucu verdi.
+- **12 Aralık akşamı güncellemesi — 1. aşama tamam.** npm erişimi açıldı, `npm run setup:zama` çalıştı ve kilit dosyası commit edildi. Gerçek `@fhevm/solidity` 0.11.1 ile **OkeyTable derlendi** (15.179 bayt, EIP-170 sınırının içinde), Probe 3.930 bayt, TestTable 13.316 bayt. Tarayıcı derlemesi SDK'yı ve WASM'ı (tfhe 4,75 MB, kms_lib 649 KB) dinamik olarak yüklüyor. Explorer'a verilecek standard JSON girdisi başka dosya olmadan derlenip **aynı creation bytecode'u** üretiyor; bu bir testle sabitlendi. `randEuint8` ikinin kuvveti sınır istiyor, gösterge (128) ve süre aşımı (16) örneklemeleri bunu zaten sağlıyor.
+- **Hâlâ doğrulanmadı:** canlı relayer, yetki reddi, gerçek gas ve gecikme, Sepolia dağıtımı ve yayınlanmış site. Henüz hiçbir işlem herkese açık bir ağa gönderilmedi.
+- `@zama-fhe/relayer-sdk` 0.4.1 "deprecated, use @zama-fhe/sdk" uyarısı veriyor. Sabitlenmiş çift derlendiği için geçiş teslimden sonraya bırakıldı.
 - Plan dört oyuncu adresi, bir dağıtım hesabı ve ayrı bir keeper hesabı için Sepolia test ETH’si öngörüyor. Anahtarlar yalnızca yerel gizli ayarlarda tutulacak.
 - Öncelik tek el, gizlilik, kanıt ve oynanabilirlik. WebGL sahnesini ve ethers bağlantısını koru. Jeton ekonomisini, yeni 3D motoru ve masa fabrikasını teslim sonrasına bırak.
 
@@ -23,7 +25,7 @@ Aşağıdaki saatler planlama hedefidir. Gerçek ağ ölçümlerine göre takvim
 
 | TSİ | İş | Tamamlanma kanıtı |
 | --- | --- | --- |
-| 12 Aralık akşamı | **1. Derleme.** Bağımlılıkları kur. Solidity, ABI, tarayıcı ve Node SDK girişlerini kontrol et. | TestTable ve OkeyTable ayrı ayrı derlenir. Zama kilit dosyası oluşur. Üretim paketinde SDK etkinleşir. |
+| 12 Aralık akşamı | **1. Derleme.** Bağımlılıkları kur. Solidity, ABI, tarayıcı ve Node SDK girişlerini kontrol et. | **Tamam.** TestTable, OkeyTable ve Probe ayrı ayrı derlendi. Zama kilit dosyası commit edildi. Üretim paketinde SDK ve WASM yükleniyor. |
 | 13 Aralık 10.00’a kadar | **2. İki cüzdan, tek taş.** Küçük bir Sepolia sözleşmesiyle izinleri ve açık doğrulamayı dene. | A okuyabilir. B aynı kapalı taşta yetki reddi alır. Değiştirilmiş sonuç reddedilir. Doğru kanıt kabul edilir. |
 | 13 Aralık 10.00–15.00 | **3. Deste ve keeper.** İlk masayı kur. İşlemleri ölçerek desteyi önceden hazırla. | Ready durumunda tüm ıstakalar boş. Keeper durup kaldığı yerden devam edebiliyor. İşlem sayısı, gas ve süre kayıtlı. |
 | 13 Aralık 15.00–21.00 | **4. Dört cüzdan.** Dört bağımsız tarayıcı profilinde gerçek masaya katıl. | 15/14/14/14 taş, 48 stok ve 1 gösterge. Her hesap kendi elini okuyabiliyor. Rakip ve stok erişimi reddediliyor. |
@@ -54,7 +56,17 @@ npm run test:browser
 
 ## 2. Önce tek taşla gizliliği kanıtla
 
-Ayrı bir küçük test sözleşmesi ve iki cüzdanlı kontrol betiği eklenecek. Aynı SDK sürümlerini, ACL ve kanıt çağrılarını kullan. Tam deste sıralamasını beklemeden aşağıdaki kontrolleri bitir.
+**Eklendi:** `packages/contracts/Probe.sol` ve `npm run probe:sepolia`. Sonda, OkeyTable'ın kullandığı FHE çağrılarının birebir aynısını yapıyor (sınırlı örnekleme, sözleşme ACL'i, tek cüzdan ACL'i, kalıcı kamuya açma, KMS imza kontrolü), böylece 1.174 karşılaştırmalık sıralamayı beklemeden aynı soruları yanıtlıyor. Gaz yalnız dağıtım hesabından çıkar; A ve B sadece imzalar ve okur. Her çalıştırma `artifacts/probe-<adres>.json` dosyasına kontrolleri, işlem hash'lerini, gazı ve aşama gecikmelerini yazar.
+
+Her reddin kaynağı ayrı ayrı sınıflandırılıyor; plan bir RPC kesintisini veya iptal edilen imzayı gizlilik kanıtı saymıyor:
+
+- **Zincir üstü ACL.** Sözleşmenin `access()` görünümü ve kanonik Zama ACL kayıt sözleşmesi (`persistAllowed`) ayrı ayrı sorgulanıp karşılaştırılıyor. Herkesin tekrar edebileceği en güçlü kanıt bu.
+- **SDK reddi istemci taraflıdır.** `@zama-fhe/relayer-sdk` 0.4.1, `userDecrypt` çağrısında isteği göndermeden önce aynı ACL'i okuyup yerelde reddediyor. Bu kayda "client-side" etiketiyle giriyor, çünkü yalnızca bizim istemcimizin doğru davrandığını gösterir.
+- **Protokol reddi ayrıca sınanıyor.** Aynı istek elle de gönderiliyor. Kontrol olarak A'nın birebir aynı isteği kullanılıyor: A da reddedilirse sonuç "inconclusive" yazılıyor, ACL reddi diye sunulmuyor.
+- **Kanıt ve sıra bağlama.** Gerçek kanıtla birlikte değiştirilmiş açık değer, eski revizyon ve tekrar oynatma `eth_call` ile reddediliyor; revizyonun ve bekleyen kuyruğun oynamadığı ayrıca okunuyor.
+- **Tutarlılık.** Zincirin doğruladığı açık değerin, yalnız A'nın gizli olarak okuduğu değere eşit olması şart.
+
+Aşağıdaki kontrolleri tam deste sıralamasını beklemeden bitir.
 
 1. Şifreli rastgele taş üret. Sözleşmeye ve A’ya kalıcı izin ver. B’ye izin verme. A ile başarılı çözme ve B ile yetki reddini aynı kapalı değer üzerinde kaydet. RPC kesintisi veya imza iptali yetki reddi sayılmaz.
 2. Taşı kamuya aç. Önce değiştirilmiş açık değerle doğrulamayı dene. İşlem reddedilmeli ve bekleyen durum korunmalı. Ardından doğru sonuç ve kanıtla tamamla. Eski revizyonla tekrar çağrı reddedilmeli.
@@ -76,7 +88,7 @@ Dört katılım ve sözleşme dağıtımı tabloya dahil değildir. Ön hazırl�
 
 - `npm run keeper -- --prepare` boş masada çalışır. Örnek KEEPER_MAX_TX=12 tek çalıştırmada 81 işlemi karşılamaz. Önce sınırlı deneme yap. Ölçülen işlem maliyetine göre bütçeyi belirle ve mevcut pozisyondan devam et.
 - Dördüncü katılımdan sonra `npm run keeper` normal modda sürdürülür. Aynı masaya birden fazla otomasyon bağlama. Advance ve Verify düğmelerini manuel kurtarma için kullan.
-- Her aşamada işlem kimliği, gas, blok, revizyon ve süreyi kaydet. Mevcut keeper işlem sürelerini kaydeder. Cüzdan imzası ve çözme süreleri için ayrı ölçüm eklenecek. RPC arızası ile kapasite aşımını ayır. Küçük örneklemde gerçek süreleri ve örnek sayısını raporla.
+- Her aşamada işlem kimliği, gas, blok, revizyon ve süreyi kaydet. Keeper her işlemi JSON satırı olarak yazıyor, çıkışta toplam işlem, toplam gas, hata sayısı ve geçen süreyi bildiriyor; geçici hatalarda geri çekilip devam ediyor, üst üste on iki hatada duruyor. **Cüzdan imzası, kullanıcı çözmesi, kamuya açık çözme ve makbuz süreleri artık ayrı ayrı ölçülüyor:** Check visibility panelinde her biri için medyan, en yavaş ve örnek sayısı görünüyor, ayrıca her ölçüm JSON satırı olarak konsola yazılıyor. Reddedilen çağrı örnek üretmiyor, böylece iptal edilen bir imza medyanı iyileştiremez. RPC arızası ile kapasite aşımını ayır. Küçük örneklemde gerçek süreleri ve örnek sayısını raporla.
 - Oyuncunun çekim, çözme ve atış döngüsü 90 saniyeye sığmalı. Gecikme süreyi tüketiyorsa sözleşme ve istemci süresini birlikte güncelleyip yeni masada tekrar test et. Sıralama kapasiteyi aşıyorsa işlem başına karşılaştırma sayısını azalt.
 
 ## 4–7. Canlı kanıt ve teslim
@@ -85,5 +97,5 @@ Dört katılım ve sözleşme dağıtımı tabloya dahil değildir. Ön hazırl�
 - Süre aşımında çekim gerekiyorsa yalnız bir kapalı taş çekilmeli, sonra bir taş atılmalı. Sonuç kanıtı beklerken kimse yeni hamle yapamamalı.
 - Bir sözleşme tek el oynatır. Kayıt için **A**, canlı deneme için **B** kullan. Site B’ye bağlansın. A’nın adresini ve sonuç işlemini README’de tut. B biterse yeniden dağıtıp web adresini güncelleyecek bir sorumlu belirle.
 - **106-Play.html** alıştırma, **106-Club.mjs** arkadaş masası içindir. Sepolia için SDK etkin Vite çıktısını (apps/web/dist) HTTPS üzerinde yayımla. Statik yayında arkadaş modu için ayrı /api/table servisi bağla veya bu modu gizle.
-- [Kanıt dosyasını](sepolia-evidence.md) gerçek verilerle doldur. Gizli taşlar, oturum imzaları ve özel anahtarlar loglara girmeyecek.
+- [Kanıt dosyasını](sepolia-evidence.md) gerçek verilerle doldur. `npm run evidence -- --write` dağıtım kayıtlarını ve sonda çıktılarını dosyadaki üretilen bloğa yazıyor; kaydı olmayan deneyi "kayıt yok" diye bırakıyor, düşen kontrolü geçmiş gibi göstermiyor. Elle doldurulacak tablolar bloğun altında duruyor. Gizli taşlar, oturum imzaları ve özel anahtarlar loglara girmeyecek; sonda kaydı yalnız kamuya açılmış taş değerini tutuyor.
 - [Video ve başvuru akışını](hackathon-tr.md) kullan. Yapay zekâ ile üretilmiş video veya ses kabul edilmiyor. Gerçek Sepolia eli tamamlanamazsa bu gereksinimi karşılanmamış olarak işaretle.

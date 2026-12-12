@@ -1,6 +1,22 @@
 # Sepolia doğrulama kaydı
 
-**Durum — Gerçek ağ testi henüz yapılmadı.** Bu dosya [entegrasyon planı](entegrasyon-plani.md) için boş kayıt şablonudur. Yalnız herkese açık kanıtları ekle.
+**Durum — Gerçek ağ testi henüz yapılmadı.** Bu dosya [entegrasyon planı](entegrasyon-plani.md) için kayıt şablonudur. Yalnız herkese açık kanıtları ekle.
+
+Aşağıdaki bölüm `npm run evidence -- --write` ile üretilir: `deployments/11155111.json` ve `artifacts/probe-*.json` dosyalarını okur, elle yazılan kısımlara dokunmaz. Kaydı olmayan deneyi "kayıt yok" diye yazar; düşen kontrolü geçmiş gibi göstermez. Elle doldurulan tablolar bu bloğun altındadır.
+
+<!-- generated:start -->
+
+### Dağıtılan masalar
+
+Kayıt yok. `npm run deploy:sepolia` çalıştırılmadı.
+
+### İki cüzdan, tek şifreli taş
+
+Kayıt yok. `npm run probe:sepolia` çalıştırılmadı. Bu deney bitmeden gizlilik hakkında bir iddia yazılmayacak.
+
+<!-- generated:end -->
+
+## Elle doldurulacak kayıtlar
 
 | Kayıt | Değer veya bağlantı |
 | --- | --- |

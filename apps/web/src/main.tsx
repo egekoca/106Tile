@@ -20,7 +20,12 @@ export type Progress = {
   act?: () => void;
   url?: string;
 };
-const deployed = __ZAMA__ && import.meta.env.VITE_TABLE_ADDRESS;
+const address = (value: string) => /^0x[0-9a-fA-F]{40}$/.test(value);
+// The build ships one table, but a hand is one contract: a finished or a
+// stuck table has to be replaced without rebuilding and redeploying the site.
+// A link may prefill the field, never connect on its own.
+const shipped: string = (__ZAMA__ && import.meta.env.VITE_TABLE_ADDRESS) || "";
+const asked = new URLSearchParams(location.search).get("table") ?? "";
 const invitation = invite();
 if (invitation) document.body.classList.add("other");
 function Salon() {
@@ -29,6 +34,9 @@ function Salon() {
   const [busy, setBusy] = useState(false);
   const [status, set] = useState<Progress>({ message: "" });
   const [adapter, bind] = useState<Adapter | null>(null);
+  const [table, retarget] = useState(address(asked) ? asked : shipped);
+  const elsewhere =
+    address(table) && table.toLowerCase() !== shipped.toLowerCase();
   function choose(m: Mode) {
     if (adapter || busy) return;
     modeTo(m);
@@ -54,8 +62,7 @@ function Salon() {
     set({ message: "Connect a Sepolia wallet…" });
     try {
       const { connectTable } = await import("./sepolia");
-      const table = await connectTable(deployed, set, reset);
-      bind(table);
+      bind(await connectTable(table, set, reset));
     } catch (e) {
       set({ message: e instanceof Error ? e.message : "Wallet unavailable" });
     } finally {
@@ -148,16 +155,44 @@ function Salon() {
                 Discards and declared hands become public. Test ETH is needed
                 for gas.
               </p>
-              {!deployed ? (
+              {!__ZAMA__ ? (
                 <p className="notice">
-                  No Sepolia table is configured in this build. Try Practice to
-                  learn the game.
+                  This build does not contain the Zama SDK, so it cannot read an
+                  encrypted rack. Try Practice to learn the game.
                 </p>
               ) : (
                 !adapter && (
-                  <button className="primary" disabled={busy} onClick={connect}>
-                    Connect wallet
-                  </button>
+                  <>
+                    <div className="controls">
+                      <input
+                        aria-label="Table contract address"
+                        placeholder="TABLE CONTRACT 0x…"
+                        value={table}
+                        spellCheck={false}
+                        onChange={(e) => retarget(e.target.value.trim())}
+                      />
+                      <button
+                        className="primary"
+                        disabled={busy || !address(table)}
+                        onClick={connect}
+                      >
+                        Connect wallet
+                      </button>
+                    </div>
+                    {elsewhere ? (
+                      <p className="notice">
+                        This contract did not ship with this build. Check it on
+                        the explorer before you sign anything.
+                      </p>
+                    ) : (
+                      !shipped && (
+                        <p className="notice">
+                          No Sepolia table is configured in this build. Paste a
+                          deployed table address to join one.
+                        </p>
+                      )
+                    )}
+                  </>
                 )
               )}
             </>

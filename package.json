@@ -15,6 +15,7 @@
     "setup:zama": "npm install --prefix packages/zama",
     "probe:sepolia": "node --env-file=.env scripts/probe.mjs",
     "verify:sepolia": "node scripts/verify.mjs",
+    "evidence": "node scripts/evidence.mjs",
     "compile:local": "node scripts/compile.mjs --test",
     "keeper": "node --env-file=.env services/keeper.mjs",
     "offline": "node scripts/offline.mjs",
