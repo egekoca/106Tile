@@ -58,8 +58,16 @@ const deployer = new Wallet(DEPLOYER_PRIVATE_KEY, provider);
 const a = new Wallet(PLAYER_A_PRIVATE_KEY, provider);
 const b = new Wallet(PLAYER_B_PRIVATE_KEY, provider);
 assert.notEqual(a.address, b.address, "Players A and B must differ");
-assert.notEqual(a.address, deployer.address, "Player A must not be the deployer");
-assert.notEqual(b.address, deployer.address, "Player B must not be the deployer");
+assert.notEqual(
+  a.address,
+  deployer.address,
+  "Player A must not be the deployer",
+);
+assert.notEqual(
+  b.address,
+  deployer.address,
+  "Player B must not be the deployer",
+);
 
 const checks = [];
 const transactions = [];
@@ -68,7 +76,13 @@ async function check(name, expectation, body) {
   const started = Date.now();
   try {
     const detail = (await body()) ?? {};
-    checks.push({ name, expectation, result: "pass", ms: Date.now() - started, ...detail });
+    checks.push({
+      name,
+      expectation,
+      result: "pass",
+      ms: Date.now() - started,
+      ...detail,
+    });
     console.log("pass  ", name);
   } catch (error) {
     failures++;
@@ -90,8 +104,14 @@ async function reverts(call) {
     await call();
   } catch (error) {
     const code = error?.code;
-    if (code === "CALL_EXCEPTION" || /revert|require/i.test(error?.message ?? ""))
-      return { refusedBy: "contract", reason: error?.reason ?? error?.shortMessage ?? "revert" };
+    if (
+      code === "CALL_EXCEPTION" ||
+      /revert|require/i.test(error?.message ?? "")
+    )
+      return {
+        refusedBy: "contract",
+        reason: error?.reason ?? error?.shortMessage ?? "revert",
+      };
     throw Error("Not a revert: " + (error?.shortMessage || error?.message));
   }
   throw Error("The call was accepted");
@@ -121,35 +141,35 @@ const acl = new Contract(SepoliaConfig.aclContractAddress, aclAbi, provider);
 const given = process.argv.find((arg) => /^0x[0-9a-fA-F]{40}$/.test(arg));
 const { abi: built, bytecode } = compile("Probe");
 let probe;
-await check(
-  "deploy",
-  "a fresh probe contract exists on Sepolia",
-  async () => {
-    if (given) {
-      probe = new Contract(getAddress(given), abi, deployer);
-      assert.notEqual(await provider.getCode(probe.target), "0x", "No code");
-      assert.equal(await probe.handle(), "0x" + "0".repeat(64), "Already sampled");
-      return { address: probe.target, reused: true };
-    }
-    const started = Date.now();
-    const contract = await new ContractFactory(
-      built,
-      bytecode,
-      deployer,
-    ).deploy();
-    const receipt = await contract.deploymentTransaction().wait();
-    assert.equal(receipt.status, 1);
-    probe = new Contract(await contract.getAddress(), abi, deployer);
-    transactions.push({
-      label: "deploy",
-      hash: receipt.hash,
-      block: receipt.blockNumber,
-      gas: String(receipt.gasUsed),
-      ms: Date.now() - started,
-    });
-    return { address: probe.target, bytecodeHash: keccak256(bytecode) };
-  },
-);
+await check("deploy", "a fresh probe contract exists on Sepolia", async () => {
+  if (given) {
+    probe = new Contract(getAddress(given), abi, deployer);
+    assert.notEqual(await provider.getCode(probe.target), "0x", "No code");
+    assert.equal(
+      await probe.handle(),
+      "0x" + "0".repeat(64),
+      "Already sampled",
+    );
+    return { address: probe.target, reused: true };
+  }
+  const started = Date.now();
+  const contract = await new ContractFactory(
+    built,
+    bytecode,
+    deployer,
+  ).deploy();
+  const receipt = await contract.deploymentTransaction().wait();
+  assert.equal(receipt.status, 1);
+  probe = new Contract(await contract.getAddress(), abi, deployer);
+  transactions.push({
+    label: "deploy",
+    hash: receipt.hash,
+    block: receipt.blockNumber,
+    gas: String(receipt.gasUsed),
+    ms: Date.now() - started,
+  });
+  return { address: probe.target, bytecodeHash: keccak256(bytecode) };
+});
 if (!probe) {
   console.error("No probe contract. Nothing further can be measured.");
   process.exit(1);
@@ -212,7 +232,10 @@ async function unlock(wallet) {
   const began = Date.now();
   const signature = await wallet.signTypedData(
     typed.domain,
-    { UserDecryptRequestVerification: typed.types.UserDecryptRequestVerification },
+    {
+      UserDecryptRequestVerification:
+        typed.types.UserDecryptRequestVerification,
+    },
     typed.message,
   );
   return { start, keys, signature, signatureMs: Date.now() - began };
@@ -272,8 +295,16 @@ await check(
       const message = error?.message ?? String(error);
       // The SDK reads the same ACL the KMS reads and refuses locally. That is
       // a client-side guard, so it is recorded as one.
-      assert.match(message, /not authorized|persistAllowed|ACL/i, message.slice(0, 200));
-      return { refusedBy: "sdk", clientSide: true, reason: message.slice(0, 200) };
+      assert.match(
+        message,
+        /not authorized|persistAllowed|ACL/i,
+        message.slice(0, 200),
+      );
+      return {
+        refusedBy: "sdk",
+        clientSide: true,
+        reason: message.slice(0, 200),
+      };
     }
     throw Error("Player B decrypted another wallet's tile");
   },
@@ -283,7 +314,10 @@ await check(
 // protocol refuse, the same request is sent by hand. Player A's identical
 // request is the control: if A is refused too, the endpoint and not the ACL
 // explains the outcome, and the check reports inconclusive.
-const relayerBase = (RELAYER_URL || SepoliaConfig.relayerUrl).replace(/\/+$/, "");
+const relayerBase = (RELAYER_URL || SepoliaConfig.relayerUrl).replace(
+  /\/+$/,
+  "",
+);
 const rawUrl =
   (/\/v[12]$/.test(relayerBase) ? relayerBase : relayerBase + "/v1") +
   "/user-decrypt";
@@ -293,7 +327,10 @@ async function rawUserDecrypt(session, wallet) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       handleContractPairs: [{ handle, contractAddress: address }],
-      requestValidity: { startTimestamp: String(session.start), durationDays: "1" },
+      requestValidity: {
+        startTimestamp: String(session.start),
+        durationDays: "1",
+      },
       contractsChainId: "11155111",
       contractAddresses: [address],
       userAddress: getAddress(wallet.address),
@@ -386,9 +423,7 @@ if (encoded && proof) {
   const value = Number(BigInt(encoded));
   // Keep the forged value inside the sampled bound so the revert can only
   // come from the signature check, never from the range guard.
-  const forged =
-    "0x" +
-    ((value + 1) % 128).toString(16).padStart(64, "0");
+  const forged = "0x" + ((value + 1) % 128).toString(16).padStart(64, "0");
   await check(
     "tampered-cleartext-refused",
     "a forged value with a real proof is refused and nothing moves",
@@ -459,7 +494,9 @@ if (encoded && proof) {
 
 let commit = "";
 try {
-  commit = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+  commit = execFileSync("git", ["rev-parse", "HEAD"], {
+    encoding: "utf8",
+  }).trim();
 } catch {
   commit = "unknown";
 }
@@ -480,16 +517,16 @@ const record = {
   tile: secret,
   checks,
   transactions,
-  totalGas: String(
-    transactions.reduce((sum, t) => sum + BigInt(t.gas), 0n),
-  ),
+  totalGas: String(transactions.reduce((sum, t) => sum + BigInt(t.gas), 0n)),
 };
 mkdirSync("artifacts", { recursive: true });
 const file = "artifacts/probe-" + address + ".json";
 writeFileSync(file, JSON.stringify(record, null, 2));
 console.log(
   "\n" +
-    (failures ? failures + " of " + checks.length + " checks failed" : "all " + checks.length + " checks passed") +
+    (failures
+      ? failures + " of " + checks.length + " checks failed"
+      : "all " + checks.length + " checks passed") +
     " · " +
     record.totalGas +
     " gas · " +

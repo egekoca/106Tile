@@ -75,6 +75,8 @@ for (let attempt = 0; attempt < 30; attempt++) {
   console.log(result);
   // "Already Verified" is a success for our purpose: the explorer holds
   // matching sources for this address.
-  process.exit(status.status === "1" || /already verified/i.test(result) ? 0 : 1);
+  process.exit(
+    status.status === "1" || /already verified/i.test(result) ? 0 : 1,
+  );
 }
 console.log("Still pending. Check the address on the explorer.");

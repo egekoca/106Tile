@@ -1,9 +1,4 @@
-import {
-  ContractFactory,
-  JsonRpcProvider,
-  Wallet,
-  keccak256,
-} from "ethers";
+import { ContractFactory, JsonRpcProvider, Wallet, keccak256 } from "ethers";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { compile } from "./compile.mjs";
@@ -67,6 +62,4 @@ tables.push({
 });
 writeFileSync(index, JSON.stringify(tables, null, 2));
 console.log("Sepolia", address, receipt.hash);
-console.log(
-  "Verify with  node --env-file=.env scripts/verify.mjs " + address,
-);
+console.log("Verify with  node --env-file=.env scripts/verify.mjs " + address);
