@@ -206,6 +206,19 @@
 .accessCell.empty {
   background: transparent;
 }
+.accessTiming {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font: 11px system-ui;
+  color: #ccd4ce;
+  border-top: 1px solid #30443b;
+  padding: 4px 0 0;
+}
+.accessTiming span:last-child {
+  color: #a9b6ad;
+  font-variant-numeric: tabular-nums;
+}
 .fillBots {
   margin: 4px 10px 4px 0;
 }

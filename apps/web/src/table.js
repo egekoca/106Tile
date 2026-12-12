@@ -1133,7 +1133,7 @@ function showMelds(hand) {
   $("modalActions").before(rack);
 }
 
-export function showAccess(rows, account, block) {
+export function showAccess(rows, account, block, latencies = []) {
   if (game?.ended || $("modal").classList.contains("open")) return;
   showModal("Rack visibility", "", [
     { label: "Back to table", fn: closeModal },
@@ -1167,6 +1167,30 @@ export function showAccess(rows, account, block) {
   note.textContent =
     "✓ Allowed   ◉ Public   × Restricted   · Empty. These are on-chain permissions. Previously discarded tiles stay public.";
   panel.append(note);
+  // Measured on this device during this session. The sample count travels
+  // with each number because a few turns is a small sample.
+  const names = {
+    walletSignature: "Wallet signature",
+    userDecrypt: "Your rack decrypted",
+    publicDecrypt: "Public decryption",
+    receipt: "Transaction receipt",
+  };
+  for (const { metric, samples, medianMs, slowestMs } of latencies) {
+    const line = document.createElement("div");
+    line.className = "accessTiming";
+    const label = document.createElement("span");
+    label.textContent = names[metric] ?? metric;
+    const value = document.createElement("span");
+    value.textContent =
+      (medianMs / 1000).toFixed(1) +
+      "s median · " +
+      (slowestMs / 1000).toFixed(1) +
+      "s slowest · " +
+      samples +
+      (samples === 1 ? " sample" : " samples");
+    line.append(label, value);
+    panel.append(line);
+  }
   $("modalActions").before(panel);
 }
 function closeModal() {

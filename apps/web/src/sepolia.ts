@@ -69,6 +69,40 @@ export async function connectTable(
     joker = 0,
     session: any;
   const cache = new Map<string, number>();
+  // Wallet signing, user decryption, public decryption and receipts have
+  // separate latencies, and the plan budgets a 90-second turn against them.
+  // A rejected call produces no sample, so failures never flatter the median.
+  const samples: { metric: string; ms: number }[] = [];
+  async function measure<T>(
+    metric: string,
+    work: () => T | PromiseLike<T>,
+  ): Promise<Awaited<T>> {
+    const started = performance.now();
+    const result = await work();
+    const ms = Math.round(performance.now() - started);
+    samples.push({ metric, ms });
+    if (samples.length > 60) samples.shift();
+    console.log(JSON.stringify({ metric, ms }));
+    return result;
+  }
+  function latencies() {
+    const groups = new Map<string, number[]>();
+    for (const { metric, ms } of samples) {
+      const list = groups.get(metric) ?? [];
+      list.push(ms);
+      groups.set(metric, list);
+    }
+    // Small samples, so the count travels with the number.
+    return [...groups].map(([metric, all]) => {
+      const sorted = [...all].sort((x, y) => x - y);
+      return {
+        metric,
+        samples: all.length,
+        medianMs: sorted[sorted.length >> 1],
+        slowestMs: sorted[sorted.length - 1],
+      };
+    });
+  }
   const url = () =>
     receipt ? explorer + "tx/" + receipt : explorer + "address/" + target;
   const report = (message: string, label?: string, act?: () => void) => {
@@ -97,7 +131,7 @@ export async function connectTable(
       const pending = await tx();
       receipt = pending.hash;
       report("Waiting for receipt…");
-      const result = await pending.wait();
+      const result = await measure("receipt", () => pending.wait());
       if (result.status !== 1) throw Error("Reverted");
     } catch (e) {
       if (!stopped) retry(e);
@@ -115,29 +149,34 @@ export async function connectTable(
         const keys = sdk.generateKeypair();
         const typed = sdk.createEIP712(keys.publicKey, [target], start, 1);
         report("Sign to unlock your rack for one day");
-        const signature = await signer.signTypedData(
-          typed.domain,
-          {
-            UserDecryptRequestVerification:
-              typed.types.UserDecryptRequestVerification,
-          },
-          typed.message,
+        const signature = await measure("walletSignature", () =>
+          signer.signTypedData(
+            typed.domain,
+            {
+              UserDecryptRequestVerification:
+                typed.types.UserDecryptRequestVerification,
+            },
+            typed.message,
+          ),
         );
         if (stopped) return [];
         session = { start, keys, signature };
       }
       report("Decrypting your rack…");
       const { keys, start, signature } = session;
-      const result = await sdk.userDecrypt(
-        missing.map((handle) => ({ handle, contractAddress: target })),
-        keys.privateKey,
-        keys.publicKey,
-        signature,
-        [target],
-        account,
-        start,
-        1,
-        "0x00",
+      // The ninth parameter is a request options object in this SDK, not the
+      // extraData byte it used to be. The SDK sets extraData itself.
+      const result = await measure("userDecrypt", () =>
+        sdk.userDecrypt(
+          missing.map((handle) => ({ handle, contractAddress: target })),
+          keys.privateKey,
+          keys.publicKey,
+          signature,
+          [target],
+          account,
+          start,
+          1,
+        ),
       );
       if (stopped) return [];
       for (const h of missing) cache.set(h, Number(result[h]));
@@ -221,7 +260,9 @@ export async function connectTable(
         if (proof.length) {
           report(names[phase] + " · proof pending", "Verify", () =>
             send(async () => {
-              const result = await sdk.publicDecrypt([...proof]);
+              const result = await measure("publicDecrypt", () =>
+                sdk.publicDecrypt([...proof]),
+              );
               if (stopped) throw Error();
               return t.finalize(
                 v,
@@ -260,7 +301,7 @@ export async function connectTable(
           accessRow(await t.rackAccess(account, seat, { blockTag: block })),
         ),
       );
-      if (!stopped) showAccess(rows, account, block);
+      if (!stopped) showAccess(rows, account, block, latencies());
     } catch {
       if (!stopped) toast("ACL read failed");
     }
