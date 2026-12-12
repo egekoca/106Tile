@@ -21,11 +21,15 @@ export const abi = [
 //
 // 34 comparators (19,686,000 HCU) is the largest batch the limit accepts and
 // 40 reverts with HCUTransactionLimitExceeded, so the sort batch is 32: a
-// 7% margin, because the mock's limit is not a promise about Sepolia. Seeding
-// and dealing are bounded by gas rather than HCU, and the batches below keep
-// every transaction near or under 4.5 million gas.
+// 7% margin, because the mock's limit is not a promise about Sepolia.
+//
+// Seeding and dealing are bounded by gas rather than HCU, and Sepolia blocks
+// observed on 12 December 2026 carried a 199,804,689 gas limit, so all 105
+// keys (8.2M gas, 10,395,000 HCU) and all 57 tiles fit in one transaction
+// each. If a node ever refuses a batch this large, the keeper estimates and
+// halves until one is accepted, so the floor is a correctness question only.
 export function batchSize(phase) {
-  return phase === 3 ? 32 : phase === 2 ? 53 : 57;
+  return phase === 3 ? 32 : phase === 2 ? 105 : 57;
 }
 
 // Public takes remain readable even if a different address now holds the tile.

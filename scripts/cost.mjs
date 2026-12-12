@@ -15,6 +15,9 @@ assert.equal(
 // nothing about gas price, relayer latency or KMS availability.
 const measured = {
   hcuTransactionLimit: 20000000,
+  // Observed on Sepolia, 12 December 2026, block 12324512.
+  observedBlockGasLimit: 199804689,
+  observedGasPriceWei: 13,
   largestAcceptedSortBatch: 34, // 40 reverts with HCUTransactionLimitExceeded
   prepare: { hcu: 23000, gas: 215914 },
   indicator: { hcu: 0, gas: 105668 },
@@ -55,7 +58,7 @@ for (const [name, { count, batch, unit }] of Object.entries(plan)) {
 // fourth wallet to join only waits for the deal.
 const afterFourthJoin = stages.deal.transactions;
 const totalGas = setupGas + stages.deal.gas + 4 * measured.join.gas;
-const eth = (gwei) => ((totalGas * gwei) / 1e9).toFixed(4);
+const eth = (gwei) => ((totalGas * gwei) / 1e9).toFixed(6);
 
 console.log(
   JSON.stringify(
@@ -71,9 +74,14 @@ console.log(
       preparationHCU: setupHcu,
       afterFourthJoin,
       oneHandTotalGas: totalGas,
-      // The deck is the expensive part and the plan runs two tables.
-      sepoliaEthAtOneGwei: eth(1),
-      sepoliaEthAtPointOneGwei: eth(0.1),
+      largestTransactionGas: Math.max(
+        ...Object.values(stages).map((s) => Math.ceil(s.gas / s.transactions)),
+      ),
+      // At the observed price a whole table is rounding error; the one gwei
+      // row is the pessimistic ceiling to fund against, not a forecast.
+      sepoliaEthAtObservedPrice:
+        (totalGas * measured.observedGasPriceWei) / 1e18 + " ETH",
+      sepoliaEthAtOneGwei: eth(1) + " ETH",
     },
     null,
     2,
