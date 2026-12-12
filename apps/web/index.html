@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>106 — The Tile Club</title>
+    <link rel="stylesheet" href="/src/club.css" />
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+    <div id="overlay">
+      <div id="lobbyTop" class="top">
+        <div class="brand">
+          <div class="mark"><span>106</span></div>
+          <div>
+            <div class="wordmark">THE TILE CLUB</div>
+            <div class="sub">An Okey experience</div>
+          </div>
+        </div>
+        <div class="righttop">
+          <span class="pill coinBalance" id="lobbyBalance">10,000</span
+          ><button class="ghost" id="rulesLobby">How to play</button>
+        </div>
+      </div>
+      <main class="lobby" id="lobby">
+        <div class="small">The salon · Est. 2026</div>
+        <h1>Take your seat.</h1>
+        <p>Draw a tile. Build runs or sets. Discard to finish with 14.</p>
+        <div id="network"></div>
+        <div class="roomhead">
+          <div>
+            <div class="small">Practice salon</div>
+            <div style="font-size: 24px; margin-top: 5px">Open tables</div>
+          </div>
+          <div class="legend">
+            <span class="filled">Bot seated</span><span>Open seat</span>
+          </div>
+        </div>
+        <div class="rooms" id="rooms"></div>
+        <p style="font-size: 11px; margin-top: 18px">
+          Practice coins only · no cash value, no purchases, no withdrawals.
+          Winner receives 90% of the four-seat pool. 10% is the club fee. Draws
+          refund entry. Empty seats are filled by bots.
+        </p>
+      </main>
+      <section class="game" id="game">
+        <div class="top">
+          <div class="brand">
+            <div class="mark"><span>106</span></div>
+            <div>
+              <div class="wordmark" id="tableName">THE TILE CLUB</div>
+              <div class="sub">Practice · local bots</div>
+            </div>
+          </div>
+          <div class="righttop">
+            <span class="pill coinBalance" id="gameBalance">10,000</span
+            ><button class="ghost soundToggle" id="soundToggle">Sound on</button
+            ><button class="ghost" id="leave">Leave table</button>
+          </div>
+        </div>
+        <div class="hud">
+          <div class="stat">
+            <span class="small">Stock</span><b id="stockCount">48</b>
+          </div>
+          <div class="stat">
+            <span class="small">Okey</span><b id="jokerText">—</b>
+          </div>
+          <div class="stat">
+            <span class="small">Round</span><b id="roundCount">01</b>
+          </div>
+          <div class="stat potStat">
+            <span class="small">Prize pool</span><b id="poolText">0</b>
+          </div>
+          <div class="stat turnClock" id="clockBox">
+            <span class="small" id="clockName">Your turn</span
+            ><b id="clockText">25s</b>
+            <div class="clockTrack">
+              <i id="clockFill" style="width: 100%"></i>
+            </div>
+          </div>
+        </div>
+        <div class="help">
+          <button id="resetCam" class="ghost">Seat view</button
+          ><button id="overCam" class="ghost">Wide view</button
+          ><button id="rulesGame" class="ghost">Rules</button>
+        </div>
+        <div id="tags"></div>
+        <div id="seatBeacon" class="seatBeacon" aria-hidden="true">
+          <svg viewBox="0 0 40 45">
+            <circle
+              class="beaconRing"
+              cx="20"
+              cy="15"
+              r="12"
+              fill="none"
+              stroke="#83f9ad"
+              stroke-width="2"
+            />
+            <circle class="beaconCore" cx="20" cy="15" r="6" />
+            <path class="beaconArrow" d="M13 24H27L20 32Z" />
+            <rect
+              class="beaconTrack"
+              x="5"
+              y="37"
+              width="30"
+              height="4"
+              rx="2"
+            />
+            <rect
+              id="beaconFill"
+              class="beaconProgress"
+              x="5"
+              y="37"
+              width="30"
+              height="4"
+              rx="2"
+            />
+          </svg>
+        </div>
+        <button id="incoming" class="incoming" hidden disabled>
+          <span id="incomingTile" class="incomingTile"></span
+          ><span
+            >LEFT DISCARD<b id="incomingName"></b
+            ><small id="incomingHint"></small
+          ></span>
+        </button>
+        <div class="hint">
+          Drag to look around your seat · Scroll to zoom<br />Drag a tile to
+          rearrange · Click to select
+        </div>
+        <div id="stockCue" class="tableCue">
+          <div class="ring"></div>
+          <div class="cueText">DRAW A TILE</div>
+        </div>
+        <div id="sideCue" class="tableCue side">
+          <div class="ring"></div>
+          <div class="cueText">TAKE LEFT</div>
+        </div>
+        <div id="dropCue" class="tableCue drop">
+          <div class="ring"></div>
+          <div class="cueText">DROP ON TABLE TO DISCARD</div>
+        </div>
+        <div class="bottom">
+          <div class="status" id="status" role="status"></div>
+          <div id="rackShell" class="rackShell">
+            <div class="rackLabel">
+              <span>YOUR RACK · DOUBLE-CLICK OKEY TO FLIP</span
+              ><span id="rackCount">15 / 30 slots</span>
+            </div>
+            <div class="rackRow" id="rackRow0"></div>
+            <div class="rackRow" id="rackRow1"></div>
+          </div>
+          <div class="actions">
+            <button id="draw">Draw stock</button
+            ><button id="take">Take left discard</button
+            ><button
+              id="meld"
+              title="Find the maximum number of tiles in legal runs and groups"
+            >
+              Auto meld</button
+            ><button id="sort">Sort color</button
+            ><button id="pairs">Sort pairs</button
+            ><button id="discard" class="primary">Discard selected</button
+            ><button id="declare">Declare Okey</button>
+          </div>
+        </div>
+      </section>
+      <div id="toast" class="toast"></div>
+      <div class="modal" id="modal"><div class="dialog" id="dialog"></div></div>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

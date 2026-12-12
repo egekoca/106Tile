@@ -1,0 +1,10 @@
+{
+  "name": "tile-club-zama",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@fhevm/solidity": "0.11.1",
+    "@zama-fhe/relayer-sdk": "0.4.1",
+    "encrypted-types": "0.0.4"
+  }
+}

@@ -1,0 +1,57 @@
+import solc from "solc";
+import fs from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export function compile(name) {
+  const source = name + ".sol";
+  const read = (file) => fs.readFileSync(file, "utf8");
+  const input = {
+    language: "Solidity",
+    sources: { [source]: { content: read("packages/contracts/" + source) } },
+    settings: {
+      evmVersion: "cancun",
+      viaIR: true,
+      optimizer: { enabled: true, runs: 200 },
+      outputSelection: {
+        "*": {
+          "*": ["abi", "evm.bytecode.object", "evm.deployedBytecode.object"],
+        },
+      },
+    },
+  };
+  const out = JSON.parse(
+    solc.compile(JSON.stringify(input), {
+      import(filename) {
+        for (const dir of [
+          "packages/contracts/",
+          "node_modules/",
+          "packages/zama/node_modules/",
+        ]) {
+          if (fs.existsSync(dir + filename))
+            return { contents: read(dir + filename) };
+        }
+        return {
+          error:
+            "Missing " +
+            filename +
+            " — install packages/zama for the Sepolia target",
+        };
+      },
+    }),
+  );
+  const errors = out.errors?.filter((e) => e.severity === "error");
+  if (errors?.length)
+    throw Error(errors.map((e) => e.formattedMessage).join("\n"));
+  const { abi, evm } = out.contracts[source][name];
+  if (evm.deployedBytecode.object.length > 49152)
+    throw Error("Contract too large");
+  return { abi, bytecode: "0x" + evm.bytecode.object };
+}
+if (resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const name = process.argv.includes("--test") ? "TestTable" : "OkeyTable";
+  const artifact = compile(name);
+  fs.mkdirSync("artifacts", { recursive: true });
+  fs.writeFileSync("artifacts/" + name + ".json", JSON.stringify(artifact));
+  console.log(name, "compiled", artifact.bytecode.length / 2 - 1, "bytes");
+}

@@ -1,0 +1,211 @@
+#network nav,
+.controls,
+.progress {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+#network nav {
+  border-bottom: 1px solid #bc9b5d55;
+  margin-bottom: 20px;
+  max-width: 1320px;
+}
+#network nav button {
+  color: #c6cabb;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  padding: 12px 8px;
+}
+#network nav button[aria-pressed="true"] {
+  color: #f1cd90;
+  border-bottom-color: #d5b173;
+  opacity: 1;
+}
+#network nav button:hover {
+  background: #bc9b5d1a;
+}
+#network input {
+  font: 600 13px monospace;
+  letter-spacing: 0.1em;
+  background: #0b1e18;
+  color: ivory;
+  border: 1px solid #8a7753;
+  border-radius: 3px;
+  padding: 13px;
+  width: 145px;
+}
+.matchPanel {
+  max-width: 570px;
+  padding: clamp(18px, 3vw, 38px);
+  border: 1px solid #bc9b5d66;
+  border-radius: 6px;
+  background: linear-gradient(118deg, #193d30, #101f1bea);
+  box-shadow: 0 24px 60px #0002;
+}
+.matchPanel h2 {
+  font: normal 36px Georgia;
+  margin: 10px 0;
+}
+.matchPanel p.notice,
+.progress,
+.progress a {
+  color: #efd29f;
+}
+.progress {
+  font: 14px system-ui;
+  overflow-wrap: anywhere;
+}
+.matchPanel .progress:not(:empty) {
+  margin: 20px 0;
+}
+.live {
+  position: absolute;
+  top: 82px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #101e19ef;
+  padding: 8px 15px;
+  border: 1px solid #bc9b5d80;
+  z-index: 5;
+  max-width: 60vw;
+}
+.other .roomhead,
+.other #rooms,
+.other #rooms + p,
+.online .potStat,
+.online #gameBalance,
+.other #lobbyBalance {
+  display: none;
+}
+.suit {
+  font-size: 0.35em;
+  line-height: 1;
+}
+.rackTile:after,
+.dragTile:after {
+  display: none;
+}
+@media (max-width: 620px) {
+  #network nav {
+    gap: 3px;
+  }
+  #network nav button {
+    padding: 10px 5px;
+    font-size: 10px;
+  }
+  .live {
+    top: 65px;
+  }
+  .progress {
+    font-size: 11px;
+  }
+  .live button {
+    padding: 5px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *:before,
+  *:after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+.lesson #clockBox,
+.lesson .potStat,
+.lesson #gameBalance,
+.lesson #discard,
+.lesson #draw,
+.lesson #take,
+.lesson #meld,
+.lesson #pairs,
+.lesson #sort {
+  display: none;
+}
+.lesson #declare,
+#network #learn {
+  background: #c6a66d;
+  color: #17291f;
+  border-radius: 3px;
+  padding: 11px 14px;
+}
+#network #learn {
+  margin-left: auto;
+  margin-bottom: 5px;
+}
+.lesson [data-tile="84"] {
+  outline: 3px solid #f5de84;
+  box-shadow: 0 0 18px #feda76aa;
+}
+@media (max-width: 620px) {
+  #network #learn {
+    margin-left: 0;
+  }
+}
+.dialog {
+  max-height: 88dvh;
+  overflow: auto;
+}
+.winningRack,
+.winningGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 14px 0;
+}
+.winningGroup {
+  gap: 2px;
+  flex-wrap: nowrap;
+  max-width: 100%;
+  margin: 0;
+}
+.resultTile {
+  min-width: 0;
+  width: clamp(22px, 5vw, 32px);
+  height: 40px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  background: linear-gradient(#fff9ed, #e5d2ae);
+  border-radius: 4px;
+  box-shadow: 0 3px #988464;
+  font-weight: bold;
+  font-size: 18px;
+}
+.resultTile.wild {
+  outline: 2px solid #f6cf76;
+}
+.accessRow {
+  display: grid;
+  grid-template-columns: 46px repeat(15, 1fr);
+  gap: 2px;
+  align-items: center;
+  font: 11px system-ui;
+  margin: 6px 0;
+}
+.accessCell {
+  display: grid;
+  place-items: center;
+  background: #30443b;
+  color: #ccd4ce;
+  border-radius: 2px;
+  height: 25px;
+}
+.accessCell.allowed {
+  background: #a3d4b4;
+  color: #152a1c;
+}
+.accessCell.public {
+  background: #d5b574;
+  color: #231e16;
+}
+.accessCell.empty {
+  background: transparent;
+}
+.fillBots {
+  margin: 4px 10px 4px 0;
+}
