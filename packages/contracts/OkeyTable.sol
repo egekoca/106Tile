@@ -6,7 +6,11 @@ import {ZamaEthereumConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
 import {Table} from "./Table.sol";
 
 contract OkeyTable is Table, ZamaEthereumConfig {
-    constructor(){ require(block.chainid==11155111,"Sepolia only"); }
+    // Sepolia, or the local chain the FHEVM mock runs on. ZamaConfig itself
+    // resolves coprocessor addresses for both, and on 31337 without the mock
+    // the first FHE call reverts anyway. Deployment to any other chain is
+    // refused here rather than failing later with an empty rack.
+    constructor(){ require(block.chainid==11155111 || block.chainid==31337,"Unsupported chain"); }
 
     function _sample(uint8 bound) internal override returns(bytes32){
         euint8 h=FHE.randEuint8(bound);

@@ -4,7 +4,11 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const compiler = solc.version();
-export function compile(name) {
+/// `overrides` maps an import path to a replacement file. The local FHEVM mock
+/// needs it: the hardhat plugin generates a ZamaConfig.sol carrying the
+/// addresses it actually deployed, and a mock run must compile against that
+/// instead of the pinned library. Production builds pass nothing.
+export function compile(name, overrides = {}) {
   const source = name + ".sol";
   const read = (file) => fs.readFileSync(file, "utf8");
   const input = {
@@ -24,10 +28,17 @@ export function compile(name) {
   const out = JSON.parse(
     solc.compile(JSON.stringify(input), {
       import(filename) {
+        if (overrides[filename]) {
+          const contents = read(overrides[filename]);
+          input.sources[filename] = { content: contents };
+          return { contents };
+        }
+        // packages/zama is the pinned boundary the browser and keeper import,
+        // so it wins over any copy the test tooling pulled into the root.
         for (const dir of [
           "packages/contracts/",
-          "node_modules/",
           "packages/zama/node_modules/",
+          "node_modules/",
         ]) {
           if (fs.existsSync(dir + filename)) {
             const contents = read(dir + filename);
