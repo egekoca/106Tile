@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+export const compiler = solc.version();
 export function compile(name) {
   const source = name + ".sol";
   const read = (file) => fs.readFileSync(file, "utf8");
@@ -28,8 +29,13 @@ export function compile(name) {
           "node_modules/",
           "packages/zama/node_modules/",
         ]) {
-          if (fs.existsSync(dir + filename))
-            return { contents: read(dir + filename) };
+          if (fs.existsSync(dir + filename)) {
+            const contents = read(dir + filename);
+            // Keep every resolved import, so an explorer can be handed the
+            // exact same standard JSON input this build used.
+            input.sources[filename] = { content: contents };
+            return { contents };
+          }
         }
         return {
           error:
@@ -46,7 +52,14 @@ export function compile(name) {
   const { abi, evm } = out.contracts[source][name];
   if (evm.deployedBytecode.object.length > 49152)
     throw Error("Contract too large");
-  return { abi, bytecode: "0x" + evm.bytecode.object };
+  return {
+    abi,
+    bytecode: "0x" + evm.bytecode.object,
+    compiler,
+    // Flat, self-contained and ordered the way solc asked for the files.
+    standardInput: input,
+    target: source + ":" + name,
+  };
 }
 if (resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const named = process.argv.slice(2).find((a) => !a.startsWith("--"));

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { Interface } from "ethers";
+import solc from "solc";
 import { compile } from "../scripts/compile.mjs";
 import { abi as webABI } from "../packages/rules/chain.js";
 
@@ -49,4 +50,27 @@ test("the two-wallet probe script and the Probe contract agree", { skip: install
       entry + " is not on Probe",
     );
   }
+});
+
+test("the standard JSON input an explorer receives builds with no further files", { skip: installed ? false : reason }, () => {
+  const { standardInput, bytecode, target } = compile("OkeyTable");
+  // An explorer cannot resolve imports. Verification only succeeds if every
+  // source travels inside the request, so the callback refuses to help.
+  const out = JSON.parse(
+    solc.compile(JSON.stringify(standardInput), {
+      import: (file) => ({ error: "an explorer cannot fetch " + file }),
+    }),
+  );
+  const errors = (out.errors ?? []).filter((e) => e.severity === "error");
+  assert.deepEqual(
+    errors.map((e) => e.formattedMessage),
+    [],
+  );
+  const [file, name] = target.split(":");
+  // Same settings, same sources, so the same creation code. A mismatch here
+  // is exactly what the explorer would report as a failed verification.
+  assert.equal(
+    "0x" + out.contracts[file][name].evm.bytecode.object,
+    bytecode,
+  );
 });
