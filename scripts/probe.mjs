@@ -19,14 +19,19 @@ import {
   getAddress,
   keccak256,
 } from "ethers";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { parseEnv } from "node:util";
+import { sdkDenial, relayerDenial, validOwnerReply } from "./probe-checks.mjs";
+import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { setTimeout as pause } from "node:timers/promises";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { compile } from "./compile.mjs";
 import { relayer, SepoliaConfig } from "../packages/zama/node.js";
 
-const { SEPOLIA_RPC_URL, DEPLOYER_PRIVATE_KEY, RELAYER_URL } = process.env;
+const { SEPOLIA_RPC_URL, RELAYER_URL } = process.env;
+const DEPLOYER_PRIVATE_KEY = process.argv.includes("--probe-wallet")
+  ? parseEnv(readFileSync(".env.sepolia-probe", "utf8")).DEPLOYER_PRIVATE_KEY
+  : process.env.DEPLOYER_PRIVATE_KEY;
 const { PLAYER_A_PRIVATE_KEY, PLAYER_B_PRIVATE_KEY } = process.env;
 if (
   !SEPOLIA_RPC_URL ||
@@ -52,8 +57,7 @@ const abi = [
 const aclAbi = ["function persistAllowed(bytes32,address) view returns(bool)"];
 
 const provider = new JsonRpcProvider(SEPOLIA_RPC_URL);
-if ((await provider.getNetwork()).chainId !== 11155111n)
-  throw Error("Wrong network");
+
 const deployer = new Wallet(DEPLOYER_PRIVATE_KEY, provider);
 const a = new Wallet(PLAYER_A_PRIVATE_KEY, provider);
 const b = new Wallet(PLAYER_B_PRIVATE_KEY, provider);
@@ -68,6 +72,29 @@ assert.notEqual(
   deployer.address,
   "Player B must not be the deployer",
 );
+
+console.log("Sepolia probe wallet", deployer.address);
+try {
+  const network = await provider.getNetwork();
+  assert.equal(
+    network.chainId,
+    11155111n,
+    "Wrong network. Expected Ethereum Sepolia.",
+  );
+  const balance = await provider.getBalance(deployer.address);
+  console.log("Sepolia balance (wei)", balance.toString());
+  assert.ok(balance > 0n, "The probe wallet needs Sepolia test ETH.");
+} catch (error) {
+  console.error(
+    error.code === "ERR_ASSERTION"
+      ? error.message
+      : "Sepolia RPC unavailable (" +
+          (error.code ?? "network error") +
+          "). No transaction sent.",
+  );
+  provider.destroy();
+  process.exit(1);
+}
 
 const checks = [];
 const transactions = [];
@@ -86,11 +113,13 @@ async function check(name, expectation, body) {
     console.log("pass  ", name);
   } catch (error) {
     failures++;
-    const message = error?.shortMessage || error?.message || String(error);
+    const message = String(error?.shortMessage || error?.message || error)
+      .replace(/https?:\/\/[^\s"]+/gi, "[endpoint]")
+      .replace(/(?:0x)?[a-f0-9]{64,}/gi, "[redacted]");
     checks.push({
       name,
       expectation,
-      result: "fail",
+      result: message.startsWith("Inconclusive:") ? "inconclusive" : "fail",
       ms: Date.now() - started,
       error: message.slice(0, 300),
     });
@@ -104,10 +133,7 @@ async function reverts(call) {
     await call();
   } catch (error) {
     const code = error?.code;
-    if (
-      code === "CALL_EXCEPTION" ||
-      /revert|require/i.test(error?.message ?? "")
-    )
+    if (code === "CALL_EXCEPTION" && error.data != null)
       return {
         refusedBy: "contract",
         reason: error?.reason ?? error?.shortMessage ?? "revert",
@@ -170,7 +196,7 @@ await check("deploy", "a fresh probe contract exists on Sepolia", async () => {
   });
   return { address: probe.target, bytecodeHash: keccak256(bytecode) };
 });
-if (!probe) {
+if (!probe || failures) {
   console.error("No probe contract. Nothing further can be measured.");
   process.exit(1);
 }
@@ -189,7 +215,7 @@ await check(
     return { handle };
   },
 );
-if (!handle) {
+if (!handle || failures) {
   console.error("No ciphertext handle. Nothing further can be measured.");
   process.exit(1);
 }
@@ -295,15 +321,11 @@ await check(
       const message = error?.message ?? String(error);
       // The SDK reads the same ACL the KMS reads and refuses locally. That is
       // a client-side guard, so it is recorded as one.
-      assert.match(
-        message,
-        /not authorized|persistAllowed|ACL/i,
-        message.slice(0, 200),
-      );
+      const reason = sdkDenial(message, b.address, handle);
       return {
         refusedBy: "sdk",
         clientSide: true,
-        reason: message.slice(0, 200),
+        reason,
       };
     }
     throw Error("Player B decrypted another wallet's tile");
@@ -325,6 +347,7 @@ async function rawUserDecrypt(session, wallet) {
   const response = await fetch(rawUrl, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(60000),
     body: JSON.stringify({
       handleContractPairs: [{ handle, contractAddress: address }],
       requestValidity: {
@@ -341,7 +364,12 @@ async function rawUserDecrypt(session, wallet) {
   });
   // The success body carries re-encrypted material. Only the status and, on
   // a refusal, the relayer's own label are kept.
-  if (response.ok) return { status: response.status, ok: true };
+  if (response.ok) {
+    const body = await response.json().catch(() => null);
+    if (!validOwnerReply(response.status, body))
+      throw Error("Inconclusive: unexpected relayer response");
+    return { status: response.status, ok: true };
+  }
   let label = "";
   try {
     const body = await response.json();
@@ -367,23 +395,21 @@ await check(
     }
     if (!control.ok)
       throw Error(
-        "Inconclusive: the relayer refused A as well at " +
-          rawUrl +
-          " (HTTP " +
+        "Inconclusive: owner control did not complete (HTTP " +
           control.status +
-          " " +
-          control.label +
-          "). This route may have been retired; it does not show an ACL denial.",
+          ")",
       );
     const stranger = await unlock(b);
-    const attempt = await rawUserDecrypt(stranger, b);
-    assert.equal(attempt.ok, false, "The relayer served player B");
+    const attempt = await rawUserDecrypt(stranger, b).catch(() => {
+      throw Error("Inconclusive: stranger request unavailable");
+    });
+    const label = relayerDenial(attempt);
     return {
       refusedBy: "relayer",
-      endpoint: rawUrl,
+      endpoint: new URL(rawUrl).origin,
       controlStatus: control.status,
       status: attempt.status,
-      label: attempt.label,
+      label,
     };
   },
 );
@@ -511,10 +537,10 @@ const record = {
   playerA: a.address,
   playerB: b.address,
   aclContract: SepoliaConfig.aclContractAddress,
-  relayer: relayerBase,
-  // The tile is public by the end of the run, so recording it leaks nothing.
-  // No key, signature or re-encrypted response is stored.
-  tile: secret,
+  relayer: new URL(relayerBase).origin,
+  // Only record a tile that was verified and opened on chain.
+  tile: checks.find((c) => c.name === "verified-reveal-matches-private-read")
+    ?.tile,
   checks,
   transactions,
   totalGas: String(transactions.reduce((sum, t) => sum + BigInt(t.gas), 0n)),

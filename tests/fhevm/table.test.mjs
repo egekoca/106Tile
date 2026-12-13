@@ -16,6 +16,12 @@ import { ContractFactory, ZeroHash } from "ethers";
 import { FhevmType } from "@fhevm/mock-utils";
 import { compile } from "../../scripts/compile.mjs";
 import { batchSize } from "../../packages/rules/chain.js";
+import { planDiscard, chooseDraw } from "../../packages/rules/strategy.js";
+import {
+  partition,
+  isWinning,
+  validTiles,
+} from "../../packages/rules/index.js";
 
 // The plugin generates a ZamaConfig.sol carrying the addresses it actually
 // deployed and remaps it inside its own compilation. We call solc directly,
@@ -77,22 +83,26 @@ describe("OkeyTable on the FHEVM mock", function () {
       t.finalize(s[1], proof.abiEncodedClearValues, proof.decryptionProof),
     );
   }
-  async function rack(seat) {
+  async function rack(seat, known = new Map()) {
     const handles = Array.from(await t.rack(seat)).filter(
       (h) => h !== ZeroHash,
     );
     const ids = [];
-    for (const handle of handles)
-      ids.push(
-        Number(
-          await fhevm.userDecryptEuint(
-            FhevmType.euint8,
-            handle,
-            address,
-            seats[seat],
+    for (const handle of handles) {
+      if (!known.has(handle))
+        known.set(
+          handle,
+          Number(
+            await fhevm.userDecryptEuint(
+              FhevmType.euint8,
+              handle,
+              address,
+              seats[seat],
+            ),
           ),
-        ),
-      );
+        );
+      ids.push(known.get(handle));
+    }
     return { handles, ids };
   }
   /// Pass means the call was refused. A helper rather than a chai plugin, so
@@ -338,6 +348,96 @@ describe("OkeyTable on the FHEVM mock", function () {
     const [occupied, , published] = await t.rackAccess(seats[0].address, 3);
     expect(published).to.equal(occupied);
     expect(Number(s[0])).to.equal(Phase.Draw);
+  });
+
+  it("finishes the hand with four wallets and accounts for all 106 tiles after every move", async () => {
+    const known = seats.map(() => new Map());
+    for (let i = 0; i < 4; i++) racks[i] = await rack(i, known[i]);
+    let seed = 17,
+      draws = 0;
+    const pick = (n) =>
+      ((seed = Math.imul(seed, 1664525) + 1013904223) >>> 0) % n;
+    // Force a stock draw every third turn to bound even a recycling hand.
+    for (let moves = 0; ; moves++) {
+      expect(moves).to.be.at.most(48 * 3 * 2);
+      const [
+        state,
+        revision,
+        ,
+        ,
+        turn,
+        indicator,
+        remaining,
+        winner,
+        ,
+        ,
+        piles,
+        ,
+        won,
+      ] = await snapshot();
+      const seat = Number(turn),
+        ind = Number(indicator);
+      const joker =
+        Math.floor(ind / 26) * 13 + ((Math.floor(ind / 2) + 1) % 13);
+      const ids = [
+        ...racks.flatMap((r) => r.ids),
+        ...Array.from(piles).flatMap((p) => Array.from(ethers.getBytes(p))),
+        ind,
+      ];
+      expect(validTiles(ids)).to.equal(true);
+      expect(ids.length + Number(remaining)).to.equal(106);
+      if (Number(state) === Phase.Finished) {
+        const winning = Array.from(ethers.getBytes(won));
+        if (winner === 4n) {
+          expect(remaining).to.equal(0n);
+          expect(winning).to.be.empty;
+        } else {
+          expect(isWinning(winning, joker)).to.equal(true);
+          expect(winning).to.have.members(racks[Number(winner)].ids);
+        }
+        console.log(
+          "      moves",
+          moves,
+          "winner",
+          winner === 4n ? "draw" : Number(winner),
+        );
+        break;
+      }
+      const client = t.connect(seats[seat]);
+      const hand = racks[seat].ids;
+      if (Number(state) === Phase.Draw) {
+        const top = ethers.getBytes(piles[(seat + 3) % 4]).at(-1);
+        const left =
+          ++draws % 3 !== 0 && chooseDraw(hand, joker, top, pick) === "left";
+        await send(() => client.draw(revision, left));
+      } else {
+        expect(Number(state)).to.equal(Phase.Discard);
+        const { action, tile } = planDiscard(hand, joker);
+        const slot = hand.indexOf(tile);
+        if (action === "win") {
+          const groups = partition(
+            hand.filter((x) => x !== tile),
+            joker,
+          );
+          const order = Uint8Array.from([
+            ...groups.flat().map((x) => hand.indexOf(x)),
+            slot,
+          ]);
+          await send(() =>
+            client.declare(
+              revision,
+              order,
+              Uint8Array.from(groups.map((g) => g.length)),
+            ),
+          );
+        } else await send(() => client.discard(revision, slot));
+        await finalize();
+        expect((await discards(seat)).at(-1)).to.equal(tile);
+        if (action === "win")
+          expect(Number((await snapshot())[7])).to.equal(seat);
+      }
+      racks[seat] = await rack(seat, known[seat]);
+    }
     console.log(
       `      whole run: ${spend.transactions} transactions · ` +
         `${spend.gas} gas · ${spend.hcu} HCU · deepest ${spend.deepest}`,

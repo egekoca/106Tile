@@ -7,3 +7,5 @@ cache/
 *.log
 .DS_Store
 fhevmTemp/
+.vercel/
+106-Vercel.zip

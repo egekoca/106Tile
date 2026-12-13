@@ -26,10 +26,17 @@ const address = (value: string) => /^0x[0-9a-fA-F]{40}$/.test(value);
 // A link may prefill the field, never connect on its own.
 const shipped: string = (__ZAMA__ && import.meta.env.VITE_TABLE_ADDRESS) || "";
 const asked = new URLSearchParams(location.search).get("table") ?? "";
-const invitation = invite();
-if (invitation) document.body.classList.add("other");
+// The static host has no persistent /api/table room server.
+const hostedRooms = import.meta.env.MODE !== "vercel";
+const invitation = hostedRooms ? invite() : "";
+const initialMode: Mode = invitation
+  ? "friends"
+  : __ZAMA__ && address(asked)
+    ? "chain"
+    : "practice";
+if (initialMode !== "practice") document.body.classList.add("other");
 function Salon() {
-  const [mode, modeTo] = useState<Mode>(invitation ? "friends" : "practice");
+  const [mode, modeTo] = useState<Mode>(initialMode);
   const [code, change] = useState(invitation || remembered());
   const [busy, setBusy] = useState(false);
   const [status, set] = useState<Progress>({ message: "" });
@@ -83,16 +90,18 @@ function Salon() {
   return (
     <>
       <nav aria-label="Play mode">
-        {(["practice", "friends", "chain"] as Mode[]).map((m, i) => (
-          <button
-            key={m}
-            disabled={!!adapter || busy}
-            aria-pressed={mode === m}
-            onClick={() => choose(m)}
-          >
-            {["Practice", "Play with friends", "Sepolia"][i]}
-          </button>
-        ))}
+        {(["practice", "friends", "chain"] as Mode[]).map((m, i) =>
+          m === "friends" && !hostedRooms ? null : (
+            <button
+              key={m}
+              disabled={!!adapter || busy}
+              aria-pressed={mode === m}
+              onClick={() => choose(m)}
+            >
+              {["Practice", "Play with friends", "Sepolia"][i]}
+            </button>
+          ),
+        )}
         {mode === "practice" && (
           <button id="learn" onClick={learn}>
             Learn in one turn ↗
