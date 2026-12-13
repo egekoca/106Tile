@@ -2,7 +2,7 @@
 
 A four-seat Turkish Okey game. Draw a tile, make runs or sets, then discard the fifteenth tile to declare a 14-tile hand. Seven pairs also win.
 
-**Build status** — Practice and four-client friend play have been exercised locally. The Solidity state machine has passed a four-account Hardhat test using a transparent test adapter. OkeyTable now compiles against the pinned Zama packages, the browser bundle loads the SDK and its WebAssembly, and the standard JSON input an explorer receives rebuilds the same creation bytecode. The live relayer, ACL denials, latency, gas, Sepolia deployment and hosted demo remain unverified: no transaction has been sent to a public network. This is a hackathon development build. No real-money game or token is involved.
+**Build status** — Practice and four-client friend play have been exercised locally. The Solidity state machine has passed a four-account Hardhat test using a transparent test adapter. OkeyTable itself now runs on the local FHEVM mock: a full deck is prepared, dealt to four wallets, each wallet decrypts only its own rack, a foreign decryption is refused, a discard opens to exactly the value its owner had read, a deadline discards one tile and an invalid declaration exposes the claimant's hand without winning. The browser bundle loads the SDK and its WebAssembly, and the standard JSON input an explorer receives rebuilds the same creation bytecode. The deployed relayer and KMS, real latency, Sepolia deployment and the hosted demo remain unverified: no transaction has been sent to a public network. This is a hackathon development build. No real-money game or token is involved.
 
 ## Play
 
@@ -32,7 +32,8 @@ Choose **Play with friends**, create a table and copy the invite link or share t
 | packages/contracts/Probe.sol | One encrypted tile and one authorized reader, for the two-wallet privacy check |
 | packages/zama | Isolated Zama packages and browser / Node relayer entry points |
 | services/keeper.mjs | Public shuffle, proof completion and timeout transactions. No player keys or private decryption |
-| scripts | Local compiler, Sepolia deployment record, explorer verification input, two-wallet probe, evidence renderer, standalone HTML builder, shuffle cost model |
+| scripts | Local compiler, Sepolia deployment record, explorer verification input, two-wallet probe, test-wallet funding, evidence renderer, standalone HTML builder, measured cost model |
+| tests/fhevm | The real OkeyTable against the FHEVM mock: deck, deal, ACL, reveals, timeout, invalid claim, and the HCU each transaction spends |
 
 In this version a contract represents one hand with four wallets in join order. The next hand needs another deployment. Practice coins are browser-local. Friend and chain tables have no fees. The friend server plays no role in the Sepolia path.
 
@@ -41,6 +42,7 @@ In this version a contract represents one hand with four wallets in join order. 
 ```sh
 npm run build
 npm test
+npm run test:fhevm
 npm run cost
 npm run compile:local
 npm run test:browser
@@ -53,14 +55,29 @@ adapter, and the standard JSON input handed to an explorer compiles with no
 further files and reproduces the same creation bytecode. Without the package
 those three are skipped rather than failed.
 
+`npm run test:fhevm` runs the real contract against the mock coprocessor from
+`@fhevm/hardhat-plugin`, which enforces the same HCU transaction limit and
+charges from the same operator price table as the deployed host contracts. It
+prints the transactions, gas and HCU each stage spends, and `npm run cost`
+computes the same budget from those measurements. The mock is not Sepolia: it
+says nothing about relayer latency, KMS availability or real gas prices.
+
 The build checks TypeScript and produces apps/web/dist. npm test rebuilds the standalone HTML and portable server, simulates the UI in JSDOM and runs rule and in-process EVM tests. The DOM tests stub canvas operations. Portable HTTP tests use in-memory requests and responses. The seeded replay compares a complete four-account game in Solidity and JavaScript. TestTable can accept fixture decks only on the local Hardhat chain. The Playwright command needs an available Chrome installation. Set BROWSER_CHANNEL to select another installed Chromium channel. Neither simulated rendering nor the transparent contract establishes browser compatibility or cryptographic security.
 
+## Static Vercel demo
+
+After `npm ci` and `npm run setup:zama`, run `npm run build:vercel`. The output in `dist/106-tile-club` includes Practice and the Sepolia client. The static build hides friend rooms because their state lives in the Node server. Run `node 106-Club.mjs` to host those rooms separately.
+
+With an authenticated Vercel CLI, `npm run publish:vercel` rebuilds the site, checks the file list and local credentials, and tests the entry point in JSDOM. It deploys only the compiled directory and checks that the public URL serves this build's entry script. A missing URL fails the command. A successful site check does not establish that a Sepolia table is deployed.
+
 ## Sepolia runbook
+
+For an isolated probe, `npm run probe:wallet` reads the disposable deployer key from `.env.sepolia-probe` under `DEPLOYER_PRIVATE_KEY`. Keep this file private with mode `0600`. Player keys and RPC configuration still come from `.env`. This override applies only to the probe. Funding the isolated wallet does not fund the table deployer or keeper. The probe checks the chain and balance before sending a transaction.
 
 [Türkçe Zama ve Sepolia entegrasyon planı](docs/entegrasyon-plani.md)
 
 1. Run `npm run setup:zama` and `npm run compile`. The isolated package pins the direct Zama versions and its lockfile is committed. The root lockfile covers the local app and test harness only. `@zama-fhe/relayer-sdk` 0.4.1 is deprecated in favour of `@zama-fhe/sdk`; the pinned pair resolves and compiles, so the migration is deliberately left for after submission. Compare the installed contracts and relayer with the [official template](https://github.com/zama-ai/fhevm-hardhat-template) and [Zama protocol documentation](https://docs.zama.org/protocol) before use.
-2. Copy .env.example to .env. Set a Sepolia RPC and funded disposable test keys locally. Keep deployer and keeper secrets off the web host and out of browser variables.
+2. Copy .env.example to .env. Set a Sepolia RPC and disposable test keys locally — a deployer, a keeper and four players. Keep deployer and keeper secrets off the web host and out of browser variables. `npm run fund` reports every balance and the live gas price; `npm run fund -- --send` spreads one faucet drip from the deployer to the other five. Funding is not a real constraint: at the gas price observed on 12 December 2026 a whole table costs about a nanoETH, so any faucet drip covers the week.
 3. Run `npm run probe:sepolia` before deploying a table. Two wallets and one encrypted tile cost a few hundred thousand gas and answer whether the ACL, the relayer, the KMS proof and the revision guard behave as the deck assumes. Only the deployer spends gas; players A and B merely sign and read. The run classifies every refusal and writes `artifacts/probe-<address>.json` with gas and per-stage latency. A refusal that cannot be attributed to the ACL is reported as inconclusive, not as confidentiality. Do not continue past a failed check.
 4. Run `npm run deploy:sepolia`. It compiles only OkeyTable and writes the address, creation transaction, block, gas, bytecode hash, compiler, commit and ABI under deployments, indexing every table in `deployments/11155111.json`. A deployment from a dirty tree is marked `+uncommitted`, because it cannot be rebuilt from the repository. Then `node --env-file=.env scripts/verify.mjs <address>` verifies the source on the explorer, or writes the standard JSON input to upload by hand. The test adapter rejects chains other than 31337.
 5. Put the address in TABLE_ADDRESS in .env and VITE_TABLE_ADDRESS in apps/web/.env.local. For a custom relayer use RELAYER_URL server-side and a public endpoint in VITE_RELAYER_URL. Rebuild the app with the SDK installed. Check relayer access, browser WASM loading and any required proxy before seating players. The Sepolia panel also takes a pasted table address, so a finished or stuck table can be replaced without rebuilding the site; a `?table=0x…` link only prefills the field and never connects on its own. A contract that did not ship with the build is labelled as such, because signing against an unknown address is the player's risk.

@@ -8,7 +8,8 @@
 
 - Yerelde 23 test ve 100 tam maç geçti. Şeffaf TestTable ile JavaScript motoru 43 hamlelik bir maçta aynı sonucu verdi.
 - **12 Aralık akşamı güncellemesi — 1. aşama tamam.** npm erişimi açıldı, `npm run setup:zama` çalıştı ve kilit dosyası commit edildi. Gerçek `@fhevm/solidity` 0.11.1 ile **OkeyTable derlendi** (15.179 bayt, EIP-170 sınırının içinde), Probe 3.930 bayt, TestTable 13.316 bayt. Tarayıcı derlemesi SDK'yı ve WASM'ı (tfhe 4,75 MB, kms_lib 649 KB) dinamik olarak yüklüyor. Explorer'a verilecek standard JSON girdisi başka dosya olmadan derlenip **aynı creation bytecode'u** üretiyor; bu bir testle sabitlendi. `randEuint8` ikinin kuvveti sınır istiyor, gösterge (128) ve süre aşımı (16) örneklemeleri bunu zaten sağlıyor.
-- **Hâlâ doğrulanmadı:** canlı relayer, yetki reddi, gerçek gas ve gecikme, Sepolia dağıtımı ve yayınlanmış site. Henüz hiçbir işlem herkese açık bir ağa gönderilmedi.
+- **13 Aralık güncellemesi — gerçek OkeyTable yerel FHEVM mock'unda çalışıyor.** `@fhevm/hardhat-plugin` mock koprosesörü, dağıtılmış host sözleşmeleriyle aynı HCU işlem sınırını uyguluyor ve aynı operatör fiyat tablosundan ücretlendiriyor. `npm run test:fhevm` sekiz testte şunları doğruluyor: deste kimse oturmadan hazırlanıyor ve Ready'de hiçbir cüzdanın ıstakası yok; dağıtım 15/14/14/14 + 48 stok, 57 fiziksel ID'nin hepsi farklı ve gösterge aralarında değil; her cüzdan yalnız kendi ıstakasını çözüyor, başka koltuğun handle'ını isteyen reddediliyor (sahibinin aynı çağrısı kontrol olarak çalışıyor, yani ret ACL'den geliyor); açılan atık, bir an önce yalnız sahibinin okuduğu değere eşit; sol alınan taş yeni ıstakada da kamuya açık kalıyor; süre aşımı tam bir taş atıyor; geçersiz bitiş iddiası iddia sahibinin tüm elini açıyor, atığını tüketiyor ve kazandırmıyor.
+- **Hâlâ doğrulanmadı:** dağıtılmış relayer ve KMS, gerçek gecikme, Sepolia dağıtımı ve yayınlanmış site. Henüz hiçbir işlem herkese açık bir ağa gönderilmedi. Mock, KMS'in kendisi değildir.
 - `@zama-fhe/relayer-sdk` 0.4.1 "deprecated, use @zama-fhe/sdk" uyarısı veriyor. Sabitlenmiş çift derlendiği için geçiş teslimden sonraya bırakıldı.
 - Plan dört oyuncu adresi, bir dağıtım hesabı ve ayrı bir keeper hesabı için Sepolia test ETH’si öngörüyor. Anahtarlar yalnızca yerel gizli ayarlarda tutulacak.
 - Öncelik tek el, gizlilik, kanıt ve oynanabilirlik. WebGL sahnesini ve ethers bağlantısını koru. Jeton ekonomisini, yeni 3D motoru ve masa fabrikasını teslim sonrasına bırak.
@@ -78,15 +79,29 @@ Aşağıdaki kontrolleri tam deste sıralamasını beklemeden bitir.
 
 Küçük deney geçince `npm run deploy:sepolia` ile OkeyTable dağıt. deployments altındaki adres ve işlem kaydını sakla. Kaynak kodunu explorer’da doğrula. Keeper ve web adreslerini aynı kayıttan ayarla.
 
-| Senaryo | Modeldeki işlem sayısı |
+**Ölçüm yapıldı, model tahmin değil artık.** Aşağıdaki sayılar `npm run test:fhevm` ile yerel mock'ta ölçüldü; `npm run cost` aynı bütçeyi bu ölçümlerden hesaplıyor ve ölçülen çalıştırmayla %0,02 içinde örtüşüyor.
+
+| Senaryo | Ölçülen işlem sayısı |
 | --- | ---: |
-| Dördüncü katılımdan sonra tüm kurulumu yapmak | 1 gösterge doğrulama + 5 anahtar üretimi + 74 sıralama + 3 dağıtım = 83 |
-| Boş masayı önceden hazırlamak | 1 hazırlık + 1 gösterge doğrulama + 5 anahtar üretimi + 74 sıralama = 81 |
-| Hazır masada dördüncü katılımdan sonra | 3 dağıtım |
+| Boş masayı önceden hazırlamak | 1 hazırlık + 1 gösterge + 1 anahtar üretimi + 37 sıralama = **40** |
+| Hazır masada dördüncü katılımdan sonra | **1 dağıtım** |
+
+Önceki model 81 + 3 diyordu. Fark, ölçülen **20.000.000 HCU işlem sınırından** geliyor: 34 karşılaştırma (19.686.000 HCU) kabul ediliyor, 40 karşılaştırma `HCUTransactionLimitExceeded` ile geri dönüyor. Sıralama partisi pay bırakmak için 32. Tohumlama ve dağıtım HCU'yla değil **gazla** sınırlı çıktı ve 12 Aralık 2026'da gözlenen Sepolia blokları 199.804.689 gas limiti taşıyordu, yani 105 anahtar (8,1M gas, 10.395.000 HCU) ve 57 taş birer işleme sığıyor.
+
+| İşlem | HCU | Gas |
+| --- | ---: | ---: |
+| Bir paketlenmiş 128-bit anahtar | 99.000 | ~77.900 |
+| Bir şifreli karşılaştır-değiştir | 579.000 | ~91.500 |
+| Bir dağıtılan taş | 32 | ~90.700 |
+| Sınırlı gösterge örneklemesi | 23.000 | ~215.900 |
+
+Karşılaştırma başına 579.000 HCU, `docs/architecture.md`'nin modellediği sayının birebir aynısı. Deste hazırlığı toplam 115.961.502 gas ve 690.164.000 HCU.
+
+**Gaz bir kısıt değil.** 12 Aralık 2026'da `eth_gasPrice` 13 wei döndü; tüm bir masa yaklaşık 1,6 nanoETH. Kötümser 1 gwei'de 0,121 ETH. Yani herhangi bir faucet damlası haftayı çıkarır. `npm run fund` bakiyeleri ve canlı gas fiyatını yazıyor, `npm run fund -- --send` tek damlayı diğer beş cüzdana yayıyor.
 
 Dört katılım ve sözleşme dağıtımı tabloya dahil değildir. Ön hazırlık beklemeyi oyuncular gelmeden önceye taşır. İlk gösterge örneğinin kabul edildiği, işlem gruplarının küçülmediği ve hata olmadığı varsayılmıştır. Bunlar Sepolia ölçümü değildir. [HCU belgesindeki](https://docs.zama.org/protocol/solidity-guides/development-guide/hcu) devnet sınırları Sepolia garantisi sağlamaz.
 
-- `npm run keeper -- --prepare` boş masada çalışır. Örnek KEEPER_MAX_TX=12 tek çalıştırmada 81 işlemi karşılamaz. Önce sınırlı deneme yap. Ölçülen işlem maliyetine göre bütçeyi belirle ve mevcut pozisyondan devam et.
+- `npm run keeper -- --prepare` boş masada çalışır. Örnek KEEPER_MAX_TX=12 tek çalıştırmada 40 işlemi karşılamaz. Önce sınırlı deneme yap, sonra bütçeyi 45 civarına çıkar ve mevcut pozisyondan devam et. Bir düğüm bu kadar büyük bir partiyi reddederse keeper tahmin edip partiyi yarılayarak kabul edilen boyutu kendi bulur.
 - Dördüncü katılımdan sonra `npm run keeper` normal modda sürdürülür. Aynı masaya birden fazla otomasyon bağlama. Advance ve Verify düğmelerini manuel kurtarma için kullan.
 - Her aşamada işlem kimliği, gas, blok, revizyon ve süreyi kaydet. Keeper her işlemi JSON satırı olarak yazıyor, çıkışta toplam işlem, toplam gas, hata sayısı ve geçen süreyi bildiriyor; geçici hatalarda geri çekilip devam ediyor, üst üste on iki hatada duruyor. **Cüzdan imzası, kullanıcı çözmesi, kamuya açık çözme ve makbuz süreleri artık ayrı ayrı ölçülüyor:** Check visibility panelinde her biri için medyan, en yavaş ve örnek sayısı görünüyor, ayrıca her ölçüm JSON satırı olarak konsola yazılıyor. Reddedilen çağrı örnek üretmiyor, böylece iptal edilen bir imza medyanı iyileştiremez. RPC arızası ile kapasite aşımını ayır. Küçük örneklemde gerçek süreleri ve örnek sayısını raporla.
 - Oyuncunun çekim, çözme ve atış döngüsü 90 saniyeye sığmalı. Gecikme süreyi tüketiyorsa sözleşme ve istemci süresini birlikte güncelleyip yeni masada tekrar test et. Sıralama kapasiteyi aşıyorsa işlem başına karşılaştırma sayısını azalt.
